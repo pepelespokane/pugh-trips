@@ -13,6 +13,6 @@ Phone app for trip itineraries: Today view, day-by-day plan with live weather (O
 2. `python scripts/build.py`
 3. Commit and push; GitHub Pages publishes from the main branch.
 
-Day fields: `wx` = place key used for the weather; `flex` = swap note (a "clear" flex day gets the clearest-day helper).
+Day fields: `wx` = place key used for the weather; `wxParts` = optional [{label, place, from, to}] for morning/afternoon/evening weather at different places (without it, all three use `wx`); `flex` = swap note (a "clear" flex day gets the clearest-day helper).
 Item fields: time, title, kind (flight/car/home/see/eat/shop/hike/relax/booking), place, booking, text, hours, cost, drive, tips[], links[[name,url]], contact[[name,url]].
 Booking status: booked / todo / check.

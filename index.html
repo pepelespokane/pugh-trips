@@ -56,6 +56,7 @@
   ul.tips { margin:6px 0 0; padding-left:18px; } ul.tips li { margin:4px 0; font-size:14px; }
   .wxgrid { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; }
   .wxgrid div { background:var(--panel2); border-radius:10px; padding:7px 8px; } .wxgrid b { display:block; font-size:10px; color:var(--dim); text-transform:uppercase; } .wxgrid span { font-weight:700; font-size:14px; }
+  .wxp { white-space:nowrap; line-height:1.5; } .wxp small { color:var(--dim); } .wxpart { padding:11px 13px; border-top:1px solid var(--panel2); } .wxpart:first-child { border-top:0; }
   .hours { display:flex; overflow-x:auto; gap:4px; margin-top:8px; scrollbar-width:none; } .hours::-webkit-scrollbar { display:none; }
   .hours div { flex:none; width:46px; text-align:center; background:var(--panel2); border-radius:9px; padding:6px 0; font-size:12px; } .hours div i { display:block; font-style:normal; font-size:17px; } .hours small { color:var(--muted); display:block; }
   .big { font-size:34px; font-weight:800; }
@@ -170,13 +171,13 @@ async function loadFX() {
 const WMO = c => c === 0 ? ['☀️','Clear'] : c <= 2 ? ['🌤️','Partly cloudy'] : c === 3 ? ['☁️','Cloudy'] : c <= 48 ? ['🌫️','Fog'] : c <= 57 ? ['🌦️','Drizzle'] : c <= 67 ? ['🌧️','Rain'] : c <= 77 ? ['🌨️','Snow'] : c <= 82 ? ['🌧️','Showers'] : ['⛈️','Storms'];
 async function weatherFor(key) {
   const p = place(key); if (!p) return null;
-  const ck = 'tr.wx.' + key + '.' + p.lat + ',' + p.lon, c = JSON.parse(localStorage.getItem(ck) || 'null');
+  const ck = 'tr.wx.v2.' + key + '.' + p.lat + ',' + p.lon, c = JSON.parse(localStorage.getItem(ck) || 'null');
   if (S.wx[key]) return S.wx[key];
   if (c && Date.now() - c.t < 2 * 3600e3) return (S.wx[key] = c.d);
   try {
     const u = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=${encodeURIComponent(T())}&forecast_days=16&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch`
       + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,uv_index_max,sunrise,sunset'
-      + '&hourly=temperature_2m,precipitation_probability,weather_code,cloud_cover';
+      + '&hourly=temperature_2m,precipitation_probability,precipitation,wind_gusts_10m,weather_code,cloud_cover';
     const d = await (await fetch(u)).json(); if (!d.daily) throw 0;
     localStorage.setItem(ck, JSON.stringify({ t: Date.now(), d })); return (S.wx[key] = d);
   } catch (e) { return c ? (S.wx[key] = { ...c.d, stale: c.t }) : null; }
@@ -191,8 +192,28 @@ function dayWx(d, ymd) {
     wind: Math.round(k('wind_speed_10m_max')), uv: k('uv_index_max'), rise: k('sunrise').slice(11), set: k('sunset').slice(11), cloud,
     hours: hrs.filter(x => +x.t.slice(11, 13) >= 7 && +x.t.slice(11, 13) <= 22).map(x => ({ h: +x.t.slice(11, 13), temp: Math.round(d.hourly.temperature_2m[x.j]), pop: d.hourly.precipitation_probability[x.j], code: d.hourly.weather_code[x.j] })) };
 }
+// A day's weather in parts (morning / afternoon / evening), each at the place the family will be then.
+// Trip data can set day.wxParts = [{label, place, from, to}] (24-hour, "to" not included); otherwise all three use day.wx.
+// An hour counts as wet if there's real rain (0.5+ mm), or drizzle that's at least 40% likely. This keeps trace amounts from making a day look rainy.
+const isWet = o => o.mm >= 0.5 || (o.mm >= 0.1 && o.pop >= 40);
+const wxParts = day => day.wxParts || [['Morning', 7, 12], ['Afternoon', 12, 18], ['Evening', 18, 23]].map(([label, from, to]) => ({ label, place: day.wx, from, to }));
+async function partsWx(day) {
+  return Promise.all(wxParts(day).map(async q => {
+    const d = await weatherFor(q.place), out = { ...q, name: (place(q.place) || {}).name || '' };
+    if (!d) return out;
+    out.stale = d.stale;
+    const H = d.hourly, hrs = H.time.map((t, j) => ({ t, j })).filter(x => x.t.startsWith(day.date) && +x.t.slice(11, 13) >= q.from && +x.t.slice(11, 13) < q.to && H.temperature_2m[x.j] != null)
+      .map(({ t, j }) => ({ h: +t.slice(11, 13), temp: Math.round(H.temperature_2m[j]), pop: H.precipitation_probability[j] ?? 0, mm: (H.precipitation[j] ?? 0) * 25.4, gust: Math.round(H.wind_gusts_10m[j] ?? 0), cloud: H.cloud_cover[j] ?? 0, code: H.weather_code[j] }));
+    if (!hrs.length) return out;
+    const max = k => Math.max(...hrs.map(o => o[k])), wet = hrs.filter(isWet), trace = hrs.some(o => o.mm >= 0.1), peak = Math.max(0, ...wet.map(o => o.mm)), cloud = hrs.reduce((s, o) => s + o.cloud, 0) / hrs.length;
+    const night = q.from >= 21 || q.to <= 7, sky = cloud < 25 ? [night ? '🌙' : '☀️', 'Clear'] : cloud < 70 ? [night ? '☁️' : '⛅', 'Some clouds'] : ['☁️', 'Cloudy'];
+    const kind = !wet.length ? null : peak < 0.5 ? ['🌦️', 'light drizzle'] : peak < 2.5 ? ['🌧️', 'light rain'] : peak < 7.5 ? ['🌧️', 'steady rain'] : ['🌧️', 'heavy rain'];
+    const when = wet.length === hrs.length ? '' : wet.length ? ` ${hh(wet[0].h)}-${hh(wet[wet.length - 1].h + 1)}` : '';
+    return Object.assign(out, { hrs, lo: Math.min(...hrs.map(o => o.temp)), hi: max('temp'), gust: max('gust'), icon: kind ? kind[0] : sky[0], sky: sky[1], rain: kind ? kind[1] + when : trace ? 'mostly dry, a few drops possible' : 'dry' });
+  }));
+}
 const hm = s => { const [h, m] = s.split(':').map(Number); return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); };
-const hh = h => (h % 12 || 12) + (h < 12 ? 'a' : 'p');
+const hh = h => (h % 12 || 12) + (h % 24 < 12 ? 'a' : 'p');
 // Best clear day for a "flex" day's place: the trip day (that can be swapped) with the lowest daytime cloud cover
 async function bestFlexDay() {
   const flex = S.trip.days.find(d => d.flex && /clear/i.test(d.flex)); if (!flex) return null;
@@ -207,7 +228,9 @@ async function bestFlexDay() {
 function header() {
   const t = S.trip; $('#hTitle').innerHTML = `${esc(t.emoji || '🧳')} ${esc(t.title)}`; $('#hSub').textContent = t.subtitle || '';
 }
-function wxChip(x) { return x ? `<div class="wx">${WMO(x.code)[0]} <b>${x.hi}°</b> ${x.lo}°<br>${x.pop ?? 0}% rain${x.cloud != null ? ` · ${x.cloud}% cloud` : ''}</div>` : ''; }
+function wxChip(ps) {
+  return ps.some(q => q.hrs) ? `<div class="wx">${ps.filter(q => q.hrs).map(q => `<div class="wxp"><small>${esc(q.label.slice(0, 1) === 'B' ? 'Early' : { Morning: 'AM', Afternoon: 'PM', Evening: 'Eve' }[q.label] || q.label)}</small> ${q.icon} <b>${q.hi}°</b></div>`).join('')}</div>` : '';
+}
 async function viewToday() {
   const t = S.trip, today = localYMD();
   if (today < t.start) {
@@ -223,22 +246,21 @@ async function viewToday() {
 }
 async function dayCardList(days) {
   const best = await bestFlexDay().catch(() => null);
-  const ws = await Promise.all(days.map(d => weatherFor(d.wx)));
+  const ws = await Promise.all(days.map(partsWx));
   return `<div class="card">${days.map((d, i) => {
-    const x = dayWx(ws[i], d.date);
     const isBest = best && best.best.d.date === d.date;
     return `<div class="day ${d.date === localYMD() ? 'today' : ''}" data-day="${d.date}"><div class="d"><span>${esc(fmtDay(d.date, { weekday: 'short' }))}</span><b>${dayDate(d.date).getDate()}</b></div>
-      <div class="t"><b>${esc(d.title)}</b><span>${esc(d.summary || '')}</span>${isBest ? `<div class="star">☀ Clearest day for ${esc(place(best.flex.wx).name.split(' ')[0])} views</div>` : ''}</div>${wxChip(x)}</div>`;
+      <div class="t"><b>${esc(d.title)}</b><span>${esc(d.summary || '')}</span>${isBest ? `<div class="star">☀ Clearest day for ${esc(place(best.flex.wx).name.split(' ')[0])} views</div>` : ''}</div>${wxChip(ws[i])}</div>`;
   }).join('')}</div>`;
 }
 async function viewDays() {
   main.innerHTML = `<div class="sec"><span>Itinerary</span><span>${S.trip.days.length} days</span></div>` + await dayCardList(S.trip.days)
-    + `<p class="small muted">Forecasts come from Open-Meteo and appear about 2 weeks out. Cloud % is the daytime average, which matters for volcano views.</p>`;
+    + `<p class="small muted">Forecasts come from Open-Meteo, for where you'll be each morning (AM), afternoon (PM) and evening. Tap a day for rain by the hour.</p>`;
   const best = await bestFlexDay().catch(() => null);
   if (best && best.flex.date !== best.best.d.date) main.insertAdjacentHTML('afterbegin', `<div class="note flex">☀ <b>${esc(fmtDay(best.best.d.date))}</b> looks clearest at ${esc(place(best.flex.wx).name)} (${best.best.x.cloud}% cloud vs ${best.all.find(c => c.d.date === best.flex.date)?.x.cloud ?? '?'}% on ${esc(fmtDay(best.flex.date))}). Consider swapping the volcano day.</div>`);
 }
 async function dayDetail(day, isToday) {
-  const w = await weatherFor(day.wx), x = dayWx(w, day.date), p = place(day.wx);
+  const w = await weatherFor(day.wx), x = dayWx(w, day.date), parts = await partsWx(day);
   const nowMin = isToday ? localMin() : null;
   let nowIdx = -1;
   if (isToday) day.items.forEach((it, i) => { const m = itemMin(it.time); if (m != null && m <= nowMin) nowIdx = i; });
@@ -247,11 +269,12 @@ async function dayDetail(day, isToday) {
     <div class="muted">${esc(day.summary || '')}</div>`;
   if (day.flex) h += `<div class="note flex">↔ ${esc(day.flex)}</div>`;
   if (day.drive) h += `<div class="note">🚗 ${esc(day.drive)}</div>`;
-  h += `<div class="sec"><span>Weather · ${esc(p ? p.name : '')}</span>${w && w.stale ? '<span>saved forecast</span>' : ''}</div>`;
-  if (x) {
-    h += `<div class="card pad"><div class="row"><div style="font-size:40px">${WMO(x.code)[0]}</div><div><div class="big" style="font-size:26px">${x.hi}° / ${x.lo}°F</div><div class="muted">${WMO(x.code)[1]} · ${x.pop ?? 0}% chance of rain</div></div></div>
-      <div class="wxgrid"><div><b>Rain</b><span>${x.rain ?? 0}"</span></div><div><b>Wind</b><span>${x.wind} mph</span></div><div><b>UV max</b><span>${x.uv ?? '-'}</span></div><div><b>Cloud (day)</b><span>${x.cloud ?? '-'}%</span></div><div><b>Sunrise</b><span>${hm(x.rise)}</span></div><div><b>Sunset</b><span>${hm(x.set)}</span></div></div>
-      <div class="hours">${x.hours.map(o => `<div><small>${hh(o.h)}</small><i>${WMO(o.code)[0]}</i>${o.temp}°<small>${o.pop ?? 0}%</small></div>`).join('')}</div></div>`;
+  h += `<div class="sec"><span>Weather</span>${parts.some(q => q.stale) ? '<span>saved forecast</span>' : ''}</div>`;
+  if (parts.some(q => q.hrs)) {
+    h += `<div class="card">${parts.map(q => `<div class="wxpart"><div class="row" style="justify-content:space-between"><div><b>${esc(q.label)}</b> <span class="muted small">${hh(q.from)}-${hh(q.to)}</span><div class="muted small">${esc(q.name)}</div></div>${q.hrs ? `<div style="text-align:right"><span style="font-size:20px">${q.icon}</span> <b>${q.lo === q.hi ? q.hi : q.lo + '-' + q.hi}°F</b></div>` : ''}</div>
+      ${q.hrs ? `<div class="small" style="margin-top:4px">${q.sky}, ${q.rain} · gusts to ${q.gust} mph</div>
+      <div class="hours">${q.hrs.map(o => `<div><small>${hh(o.h)}</small><i>${isWet(o) ? (o.mm < 0.5 ? '🌦️' : '🌧️') : o.cloud < 25 ? (o.h >= 21 || o.h < 6 ? '🌙' : '☀️') : o.cloud < 70 ? '⛅' : '☁️'}</i>${o.temp}°<small>${o.pop}%</small></div>`).join('')}</div>` : '<div class="muted small">Forecast not available yet.</div>'}</div>`).join('')}
+      ${x ? `<div class="wxpart muted small">Sunrise ${hm(x.rise)} · Sunset ${hm(x.set)} · UV max ${x.uv ?? '-'}. Light drizzle = under half a millimeter an hour. The % is the chance of any rain that hour.</div>` : ''}</div>`;
   } else h += `<div class="card pad muted small">Forecast not available yet (it appears about 16 days ahead). Late December in the Lake District: highs around 65-72°F, lows 45-50°F, changeable with showers. Sunset about 9:30 PM. Strong UV: sunscreen even when cloudy.</div>`;
   h += `<div class="sec"><span>Plan</span><span>tap for details</span></div><div class="card">${day.items.map((it, i) => `<div class="item ${i === nowIdx ? 'now' : ''}" data-item="${day.date}|${i}"><div class="tm">${esc(it.time)}${i === nowIdx ? '<br>NOW' : ''}</div>
     <div><div class="ti"><span class="ic">${KIND_ICON[it.kind] || '📍'}</span>${esc(it.title)}${it.booking && booking(it.booking) ? ` <span class="badge b-${booking(it.booking).status}">${statusText(booking(it.booking).status)}</span>` : ''}</div><div class="tx">${esc(it.text || '')}</div></div></div>`).join('')}</div>`;
