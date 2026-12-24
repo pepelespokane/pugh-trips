@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Trips">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f1720">
+<meta name="robots" content="noindex">
+<title>Pugh Trips</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root { --bg:#0f1720; --panel:#17212c; --panel2:#1f2b38; --line:#2a3846; --ink:#eef3f7; --muted:#8fa0b2; --dim:#5f7184;
+          --accent:#3fc1a5; --warm:#f2b233; --red:#ff5d5d; --blue:#5aa9ff; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { background:var(--bg); }
+  body { margin:0; color:var(--ink); font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; padding-bottom:calc(env(safe-area-inset-bottom) + 72px); }
+  .wrap { max-width:720px; margin:0 auto; }
+  header { position:sticky; top:0; z-index:40; background:rgba(15,23,32,.97); backdrop-filter:blur(8px); padding:calc(env(safe-area-inset-top) + 8px) 14px 10px; border-bottom:1px solid var(--line); }
+  header h1 { margin:0; font-size:19px; font-weight:800; display:flex; align-items:center; gap:8px; }
+  header .sub { color:var(--muted); font-size:12px; margin-top:2px; }
+  main { padding:12px 14px; }
+  .sec { color:var(--muted); font-size:12px; font-weight:750; text-transform:uppercase; letter-spacing:.7px; margin:18px 2px 8px; display:flex; justify-content:space-between; }
+  .sec:first-child { margin-top:2px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden; margin-bottom:10px; }
+  .pad { padding:12px; }
+  .row { display:flex; gap:10px; align-items:center; }
+  .muted { color:var(--muted); } .small { font-size:12px; } .dim { color:var(--dim); }
+  .btn { display:inline-flex; align-items:center; gap:6px; background:var(--panel2); color:var(--ink); border:1px solid var(--line); border-radius:18px; padding:7px 12px; font:inherit; font-size:13px; font-weight:650; text-decoration:none; cursor:pointer; }
+  .btn.go { background:var(--accent); color:#06231d; border-color:var(--accent); }
+  .btns { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  .badge { font-size:11px; font-weight:750; padding:2px 8px; border-radius:9px; white-space:nowrap; }
+  .b-booked { background:rgba(63,193,165,.16); color:var(--accent); } .b-todo { background:rgba(242,178,51,.16); color:var(--warm); } .b-check { background:rgba(255,93,93,.16); color:var(--red); }
+  .day { display:flex; gap:12px; padding:12px; border-top:1px solid var(--line); cursor:pointer; align-items:center; }
+  .card > .day:first-child { border-top:0; }
+  .day .d { width:46px; text-align:center; flex:none; } .day .d b { display:block; font-size:21px; line-height:1; } .day .d span { font-size:11px; color:var(--muted); text-transform:uppercase; font-weight:700; }
+  .day .t { flex:1; min-width:0; } .day .t b { display:block; } .day .t span { color:var(--muted); font-size:12px; }
+  .day.today { background:rgba(63,193,165,.08); }
+  .wx { text-align:right; flex:none; font-size:12px; color:var(--muted); } .wx b { font-size:15px; color:var(--ink); }
+  .star { color:var(--warm); font-size:11px; font-weight:750; }
+  .item { display:grid; grid-template-columns:62px 1fr; gap:10px; padding:11px 12px; border-top:1px solid var(--line); cursor:pointer; }
+  .card > .item:first-child { border-top:0; }
+  .item .tm { color:var(--muted); font-size:12px; font-weight:700; padding-top:2px; }
+  .item .ti { font-weight:650; } .item .tx { color:var(--muted); font-size:13px; margin-top:2px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .item.now { background:rgba(63,193,165,.10); } .item.now .tm { color:var(--accent); }
+  .ic { margin-right:4px; }
+  .note { background:var(--panel2); border-radius:10px; padding:9px 11px; font-size:13px; color:var(--muted); margin:8px 0; }
+  .note.flex { border-left:3px solid var(--warm); }
+  .kv { display:flex; justify-content:space-between; gap:14px; padding:8px 0; border-top:1px solid var(--line); font-size:14px; }
+  .kv span:first-child { color:var(--muted); flex:none; max-width:42%; } .kv span:last-child { text-align:right; }
+  ul.tips { margin:6px 0 0; padding-left:18px; } ul.tips li { margin:4px 0; font-size:14px; }
+  .wxgrid { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; }
+  .wxgrid div { background:var(--panel2); border-radius:10px; padding:7px 8px; } .wxgrid b { display:block; font-size:10px; color:var(--dim); text-transform:uppercase; } .wxgrid span { font-weight:700; font-size:14px; }
+  .hours { display:flex; overflow-x:auto; gap:4px; margin-top:8px; scrollbar-width:none; } .hours::-webkit-scrollbar { display:none; }
+  .hours div { flex:none; width:46px; text-align:center; background:var(--panel2); border-radius:9px; padding:6px 0; font-size:12px; } .hours div i { display:block; font-style:normal; font-size:17px; } .hours small { color:var(--muted); display:block; }
+  .big { font-size:34px; font-weight:800; }
+  nav.tabs { position:fixed; left:0; right:0; bottom:0; z-index:50; background:rgba(15,23,32,.97); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
+  nav.tabs .wrap { display:flex; } nav.tabs button { flex:1; background:none; border:0; color:var(--dim); font:inherit; font-size:11px; font-weight:700; padding:8px 0 7px; cursor:pointer; }
+  nav.tabs button b { display:block; font-size:19px; line-height:1.15; } nav.tabs button.on { color:var(--accent); }
+  .scrim { position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:90; display:none; } .scrim.open { display:block; }
+  .sheet { position:fixed; left:0; right:0; bottom:0; z-index:91; background:var(--panel); border-radius:18px 18px 0 0; max-height:90vh; overflow-y:auto; transform:translateY(105%); transition:transform .22s ease; padding:6px 16px calc(env(safe-area-inset-bottom) + 20px); max-width:720px; margin:0 auto; }
+  .sheet.open { transform:none; }
+  .grab { width:40px; height:5px; background:var(--line); border-radius:3px; margin:4px auto 8px; }
+  .sheet h2 { margin:6px 0 4px; font-size:20px; } .close { float:right; }
+  #map { height:calc(100vh - 230px); min-height:360px; border-radius:14px; border:1px solid var(--line); }
+  .chips { display:flex; gap:6px; overflow-x:auto; padding-bottom:8px; scrollbar-width:none; } .chips::-webkit-scrollbar { display:none; }
+  .chip { flex:none; background:var(--panel2); color:var(--muted); border:0; border-radius:16px; padding:6px 11px; font:inherit; font-size:12px; font-weight:700; cursor:pointer; }
+  .chip.on { color:#06231d; background:var(--accent); }
+  .pin { width:26px; height:26px; border-radius:50% 50% 50% 0; transform:rotate(-45deg); border:2px solid #fff; display:grid; place-items:center; box-shadow:0 1px 4px rgba(0,0,0,.5); }
+  .pin span { transform:rotate(45deg); color:#fff; font-weight:800; font-size:11px; }
+  .leaflet-popup-content { font:14px/1.35 -apple-system,sans-serif; } .leaflet-popup-content .btn { color:#06231d; background:var(--accent); border:0; margin:6px 4px 0 0; padding:5px 10px; }
+  .chk { display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border-top:1px solid var(--line); cursor:pointer; }
+  .card > .chk:first-child { border-top:0; }
+  .chk input { width:20px; height:20px; accent-color:var(--accent); flex:none; margin:1px 0 0; }
+  .chk.done span { color:var(--dim); text-decoration:line-through; }
+  input.num { background:var(--panel2); border:1px solid var(--line); color:var(--ink); border-radius:10px; padding:9px 10px; font:inherit; font-size:18px; width:100%; }
+  .lock { max-width:360px; margin:16vh auto 0; text-align:center; } .lock input { text-align:center; margin:14px 0; } .err { color:var(--red); font-size:13px; }
+  .count { font-size:40px; font-weight:850; color:var(--accent); }
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1 id="hTitle">🧳 Pugh Trips</h1><div class="sub" id="hSub"></div></div></header>
+<main class="wrap" id="main"></main>
+<nav class="tabs" id="tabs" style="display:none"><div class="wrap">
+  <button data-tab="today"><b>◉</b>Today</button>
+  <button data-tab="days"><b>☰</b>Days</button>
+  <button data-tab="map"><b>⌖</b>Map</button>
+  <button data-tab="book"><b>✓</b>Bookings</button>
+  <button data-tab="more"><b>⋯</b>More</button>
+</div></nav>
+<div class="scrim" id="scrim"></div><div class="sheet" id="sheet"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* ================= state ================= */
+const S = { trips: [], trip: null, tab: localStorage.getItem('tr.tab') || 'today', wx: {}, fx: null, dayFilter: 'all', map: null };
+const $ = s => document.querySelector(s);
+const main = $('#main');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const DAY_COLORS = ['#3fc1a5','#5aa9ff','#f2b233','#ff7a59','#b58cff','#ff5d8f','#9bd35a','#59d0ff'];
+const KIND_ICON = { flight:'✈️', car:'🚗', home:'🏠', see:'📍', eat:'🍽️', shop:'🛒', hike:'🥾', relax:'♨️', booking:'🎟️' };
+
+/* ================= crypto ================= */
+const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function decrypt(blob, pass) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64d(blob.salt), iterations: blob.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(blob.iv) }, key, b64d(blob.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+async function loadTrips(pass) {
+  const idx = await (await fetch('trips/index.json', { cache: 'no-cache' })).json();
+  const out = [];
+  for (const id of idx.trips) {
+    const blob = await (await fetch('trips/' + id + '.enc.json', { cache: 'no-cache' })).json();
+    out.push(await decrypt(blob, pass));
+  }
+  return out.sort((a, b) => a.start.localeCompare(b.start));
+}
+function lockScreen(msg) {
+  $('#tabs').style.display = 'none'; $('#hSub').textContent = '';
+  main.innerHTML = `<div class="lock"><div style="font-size:44px">🧳</div><h2>Pugh Trips</h2><div class="muted small">Enter the family passcode. You only need to do this once on each phone.</div>
+    <input class="num" id="pw" type="password" autocomplete="current-password" placeholder="Passcode"><button class="btn go" id="unlock" style="width:100%;justify-content:center;padding:11px">Unlock</button>
+    <div class="err" id="perr">${esc(msg || '')}</div></div>`;
+  const go = async () => {
+    const p = $('#pw').value.trim(); if (!p) return; $('#perr').textContent = 'Unlocking...';
+    try { S.trips = await loadTrips(p); localStorage.setItem('tr.pass', p); start(); }
+    catch (e) { $('#perr').textContent = 'That passcode didn\'t work.'; }
+  };
+  $('#unlock').onclick = go; $('#pw').onkeydown = e => { if (e.key === 'Enter') go(); };
+}
+
+/* ================= time helpers (trip-local) ================= */
+const T = () => S.trip.tz;
+const localYMD = (d = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: T(), year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+const localMin = (d = new Date()) => { const p = new Intl.DateTimeFormat('en-GB', { timeZone: T(), hour: '2-digit', minute: '2-digit', hour12: false }).format(d).split(':'); return +p[0] * 60 + +p[1]; };
+const dayDate = ymd => new Date(ymd + 'T12:00:00');
+const fmtDay = (ymd, o = { weekday: 'short', month: 'short', day: 'numeric' }) => dayDate(ymd).toLocaleDateString('en-US', o);
+function itemMin(t) {
+  const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)/i.exec(t || ''); if (m) return (+m[1] % 12 + (/pm/i.test(m[3]) ? 12 : 0)) * 60 + +m[2];
+  return { AM: 8 * 60, PM: 14 * 60, EVE: 19 * 60 }[String(t).toUpperCase()] ?? null;
+}
+const place = k => (S.trip.places || {})[k];
+const booking = id => (S.trip.bookings || []).find(b => b.id === id);
+const mapsURL = p => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(p.q || (p.lat + ',' + p.lon));
+const dirURL = p => 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(p.q || (p.lat + ',' + p.lon));
+const wazeURL = p => `https://waze.com/ul?ll=${p.lat},${p.lon}&navigate=yes`;
+
+/* ================= money ================= */
+function rate() { return (S.fx && S.fx[S.trip.currency.code]) || S.trip.currency.perUSD; }
+const usd = n => '$' + (n / rate()).toFixed(n / rate() < 10 ? 2 : 0);
+// Add ≈ US$ after peso amounts like "36,000" or "200,000 pesos" (skips text that is already in US$)
+function withUSD(s) {
+  if (!S.trip.currency || S.trip.currency.code === 'USD' || /US\$|\$\d/.test(s)) return esc(s);
+  return esc(s).replace(/\b(\d{1,3}(?:,\d{3})+)\b/g, (m, n) => { const v = +n.replace(/,/g, ''); return v >= 1000 ? `${m} <span class="dim">(≈${usd(v)})</span>` : m; });
+}
+async function loadFX() {
+  const c = JSON.parse(localStorage.getItem('tr.fx') || 'null');
+  if (c && Date.now() - c.t < 12 * 3600e3) { S.fx = c.r; return; }
+  try { const d = await (await fetch('https://open.er-api.com/v6/latest/USD')).json(); if (d.rates) { S.fx = d.rates; localStorage.setItem('tr.fx', JSON.stringify({ t: Date.now(), r: d.rates })); } }
+  catch (e) { if (c) S.fx = c.r; }
+}
+
+/* ================= weather (Open-Meteo, cached for offline) ================= */
+const WMO = c => c === 0 ? ['☀️','Clear'] : c <= 2 ? ['🌤️','Partly cloudy'] : c === 3 ? ['☁️','Cloudy'] : c <= 48 ? ['🌫️','Fog'] : c <= 57 ? ['🌦️','Drizzle'] : c <= 67 ? ['🌧️','Rain'] : c <= 77 ? ['🌨️','Snow'] : c <= 82 ? ['🌧️','Showers'] : ['⛈️','Storms'];
+async function weatherFor(key) {
+  const p = place(key); if (!p) return null;
+  const ck = 'tr.wx.' + key + '.' + p.lat + ',' + p.lon, c = JSON.parse(localStorage.getItem(ck) || 'null');
+  if (S.wx[key]) return S.wx[key];
+  if (c && Date.now() - c.t < 2 * 3600e3) return (S.wx[key] = c.d);
+  try {
+    const u = `https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=${encodeURIComponent(T())}&forecast_days=16&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch`
+      + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,uv_index_max,sunrise,sunset'
+      + '&hourly=temperature_2m,precipitation_probability,weather_code,cloud_cover';
+    const d = await (await fetch(u)).json(); if (!d.daily) throw 0;
+    localStorage.setItem(ck, JSON.stringify({ t: Date.now(), d })); return (S.wx[key] = d);
+  } catch (e) { return c ? (S.wx[key] = { ...c.d, stale: c.t }) : null; }
+}
+function dayWx(d, ymd) {
+  if (!d) return null; const i = d.daily.time.indexOf(ymd); if (i < 0) return null;
+  const hrs = d.hourly.time.map((t, j) => ({ t, j })).filter(x => x.t.startsWith(ymd));
+  const daylight = hrs.filter(x => { const h = +x.t.slice(11, 13); return h >= 9 && h <= 19; });
+  const cloud = daylight.length ? Math.round(daylight.reduce((s, x) => s + d.hourly.cloud_cover[x.j], 0) / daylight.length) : null;
+  const k = n => d.daily[n][i];
+  return { code: k('weather_code'), hi: Math.round(k('temperature_2m_max')), lo: Math.round(k('temperature_2m_min')), pop: k('precipitation_probability_max'), rain: k('precipitation_sum'),
+    wind: Math.round(k('wind_speed_10m_max')), uv: k('uv_index_max'), rise: k('sunrise').slice(11), set: k('sunset').slice(11), cloud,
+    hours: hrs.filter(x => +x.t.slice(11, 13) >= 7 && +x.t.slice(11, 13) <= 22).map(x => ({ h: +x.t.slice(11, 13), temp: Math.round(d.hourly.temperature_2m[x.j]), pop: d.hourly.precipitation_probability[x.j], code: d.hourly.weather_code[x.j] })) };
+}
+const hm = s => { const [h, m] = s.split(':').map(Number); return (h % 12 || 12) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); };
+const hh = h => (h % 12 || 12) + (h < 12 ? 'a' : 'p');
+// Best clear day for a "flex" day's place: the trip day (that can be swapped) with the lowest daytime cloud cover
+async function bestFlexDay() {
+  const flex = S.trip.days.find(d => d.flex && /clear/i.test(d.flex)); if (!flex) return null;
+  const w = await weatherFor(flex.wx); if (!w) return null;
+  const cands = S.trip.days.filter(d => d.date >= localYMD() && !/fly|home|back/i.test(d.title)).map(d => ({ d, x: dayWx(w, d.date) })).filter(c => c.x && c.x.cloud != null);
+  if (cands.length < 2) return null;
+  cands.sort((a, b) => a.x.cloud - b.x.cloud || a.x.pop - b.x.pop);
+  return { flex, best: cands[0], all: cands };
+}
+
+/* ================= views ================= */
+function header() {
+  const t = S.trip; $('#hTitle').innerHTML = `${esc(t.emoji || '🧳')} ${esc(t.title)}`; $('#hSub').textContent = t.subtitle || '';
+}
+function wxChip(x) { return x ? `<div class="wx">${WMO(x.code)[0]} <b>${x.hi}°</b> ${x.lo}°<br>${x.pop ?? 0}% rain${x.cloud != null ? ` · ${x.cloud}% cloud` : ''}</div>` : ''; }
+async function viewToday() {
+  const t = S.trip, today = localYMD();
+  if (today < t.start) {
+    const n = Math.round((dayDate(t.start) - dayDate(today)) / 864e5);
+    main.innerHTML = `<div class="card pad" style="text-align:center"><div class="count">${n}</div><div class="muted">day${n === 1 ? '' : 's'} until ${esc(fmtDay(t.start, { weekday: 'long', month: 'long', day: 'numeric' }))}</div></div>
+      <div class="sec"><span>Before you go</span></div>${checklistCard()}<div class="sec"><span>First day</span></div><div id="firstDay"></div>`;
+    $('#firstDay').innerHTML = await dayCardList([t.days[0]]);
+    return;
+  }
+  const day = t.days.find(d => d.date === today);
+  if (!day) { main.innerHTML = `<div class="card pad">Trip complete. Welcome home! 🏡</div>` + await dayCardList(t.days).then(h => `<div class="sec"><span>All days</span></div>${h}`); return; }
+  main.innerHTML = await dayDetail(day, true);
+}
+async function dayCardList(days) {
+  const best = await bestFlexDay().catch(() => null);
+  const ws = await Promise.all(days.map(d => weatherFor(d.wx)));
+  return `<div class="card">${days.map((d, i) => {
+    const x = dayWx(ws[i], d.date);
+    const isBest = best && best.best.d.date === d.date;
+    return `<div class="day ${d.date === localYMD() ? 'today' : ''}" data-day="${d.date}"><div class="d"><span>${esc(fmtDay(d.date, { weekday: 'short' }))}</span><b>${dayDate(d.date).getDate()}</b></div>
+      <div class="t"><b>${esc(d.title)}</b><span>${esc(d.summary || '')}</span>${isBest ? `<div class="star">☀ Clearest day for ${esc(place(best.flex.wx).name.split(' ')[0])} views</div>` : ''}</div>${wxChip(x)}</div>`;
+  }).join('')}</div>`;
+}
+async function viewDays() {
+  main.innerHTML = `<div class="sec"><span>Itinerary</span><span>${S.trip.days.length} days</span></div>` + await dayCardList(S.trip.days)
+    + `<p class="small muted">Forecasts come from Open-Meteo and appear about 2 weeks out. Cloud % is the daytime average, which matters for volcano views.</p>`;
+  const best = await bestFlexDay().catch(() => null);
+  if (best && best.flex.date !== best.best.d.date) main.insertAdjacentHTML('afterbegin', `<div class="note flex">☀ <b>${esc(fmtDay(best.best.d.date))}</b> looks clearest at ${esc(place(best.flex.wx).name)} (${best.best.x.cloud}% cloud vs ${best.all.find(c => c.d.date === best.flex.date)?.x.cloud ?? '?'}% on ${esc(fmtDay(best.flex.date))}). Consider swapping the volcano day.</div>`);
+}
+async function dayDetail(day, isToday) {
+  const w = await weatherFor(day.wx), x = dayWx(w, day.date), p = place(day.wx);
+  const nowMin = isToday ? localMin() : null;
+  let nowIdx = -1;
+  if (isToday) day.items.forEach((it, i) => { const m = itemMin(it.time); if (m != null && m <= nowMin) nowIdx = i; });
+  const idx = S.trip.days.indexOf(day);
+  let h = `<div class="row" style="justify-content:space-between"><div><div class="muted small">${isToday ? 'TODAY · ' : ''}Day ${idx + 1} · ${esc(fmtDay(day.date, { weekday: 'long', month: 'long', day: 'numeric' }))}</div><h2 style="margin:2px 0 4px">${esc(day.title)}</h2></div></div>
+    <div class="muted">${esc(day.summary || '')}</div>`;
+  if (day.flex) h += `<div class="note flex">↔ ${esc(day.flex)}</div>`;
+  if (day.drive) h += `<div class="note">🚗 ${esc(day.drive)}</div>`;
+  h += `<div class="sec"><span>Weather · ${esc(p ? p.name : '')}</span>${w && w.stale ? '<span>saved forecast</span>' : ''}</div>`;
+  if (x) {
+    h += `<div class="card pad"><div class="row"><div style="font-size:40px">${WMO(x.code)[0]}</div><div><div class="big" style="font-size:26px">${x.hi}° / ${x.lo}°F</div><div class="muted">${WMO(x.code)[1]} · ${x.pop ?? 0}% chance of rain</div></div></div>
+      <div class="wxgrid"><div><b>Rain</b><span>${x.rain ?? 0}"</span></div><div><b>Wind</b><span>${x.wind} mph</span></div><div><b>UV max</b><span>${x.uv ?? '-'}</span></div><div><b>Cloud (day)</b><span>${x.cloud ?? '-'}%</span></div><div><b>Sunrise</b><span>${hm(x.rise)}</span></div><div><b>Sunset</b><span>${hm(x.set)}</span></div></div>
+      <div class="hours">${x.hours.map(o => `<div><small>${hh(o.h)}</small><i>${WMO(o.code)[0]}</i>${o.temp}°<small>${o.pop ?? 0}%</small></div>`).join('')}</div></div>`;
+  } else h += `<div class="card pad muted small">Forecast not available yet (it appears about 16 days ahead). Late December in the Lake District: highs around 65-72°F, lows 45-50°F, changeable with showers. Sunset about 9:30 PM. Strong UV: sunscreen even when cloudy.</div>`;
+  h += `<div class="sec"><span>Plan</span><span>tap for details</span></div><div class="card">${day.items.map((it, i) => `<div class="item ${i === nowIdx ? 'now' : ''}" data-item="${day.date}|${i}"><div class="tm">${esc(it.time)}${i === nowIdx ? '<br>NOW' : ''}</div>
+    <div><div class="ti"><span class="ic">${KIND_ICON[it.kind] || '📍'}</span>${esc(it.title)}${it.booking && booking(it.booking) ? ` <span class="badge b-${booking(it.booking).status}">${statusText(booking(it.booking).status)}</span>` : ''}</div><div class="tx">${esc(it.text || '')}</div></div></div>`).join('')}</div>`;
+  if (!isToday) return h;
+  const next = S.trip.days[idx + 1];
+  if (next) h += `<div class="sec"><span>Tomorrow</span></div>` + await dayCardList([next]);
+  return h;
+}
+const statusText = s => ({ booked: 'Booked', todo: 'To book', check: 'Confirm' }[s] || s);
+
+function itemSheet(day, it) {
+  const p = place(it.place), b = it.booking && booking(it.booking);
+  let h = `<button class="btn close" data-close>Close</button><div class="muted small">${esc(fmtDay(day.date))} · ${esc(it.time)}</div><h2>${KIND_ICON[it.kind] || '📍'} ${esc(it.title)}</h2>`;
+  if (p) h += `<div class="muted small">${esc(p.name)}${p.address ? ' · ' + esc(p.address) : ''}${p.approx ? ' (map pin approximate)' : ''}</div>`;
+  if (it.text) h += `<p>${esc(it.text)}</p>`;
+  if (it.hours) h += `<div class="kv"><span>Hours</span><span>${esc(it.hours)}</span></div>`;
+  if (it.cost) h += `<div class="kv"><span>Cost</span><span>${withUSD(it.cost)}</span></div>`;
+  if (it.drive) h += `<div class="note">🚗 ${esc(it.drive)}</div>`;
+  if (it.tips && it.tips.length) h += `<div class="sec"><span>Tips</span></div><ul class="tips">${it.tips.map(t => `<li>${withUSD(t)}</li>`).join('')}</ul>`;
+  const btns = [];
+  if (p) btns.push(`<a class="btn go" href="${dirURL(p)}" target="_blank" rel="noopener">🧭 Directions</a>`, `<a class="btn" href="${mapsURL(p)}" target="_blank" rel="noopener">Google Maps</a>`, `<a class="btn" href="${wazeURL(p)}" target="_blank" rel="noopener">Waze</a>`);
+  for (const [n, u] of it.contact || []) btns.push(`<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`);
+  for (const [n, u] of it.links || []) btns.push(`<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${esc(n)} ↗</a>`);
+  if (btns.length) h += `<div class="btns">${btns.join('')}</div>`;
+  if (b) h += `<div class="sec"><span>Booking</span></div>` + bookingCard(b, true);
+  return h;
+}
+function bookingCard(b, inSheet) {
+  const p = b.place && place(b.place);
+  const btns = [];
+  if (p && !inSheet) btns.push(`<a class="btn go" href="${dirURL(p)}" target="_blank" rel="noopener">🧭 Directions</a>`);
+  for (const [n, u] of b.contact || []) btns.push(`<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${esc(n)}</a>`);
+  for (const [n, u] of b.links || []) btns.push(`<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${esc(n)} ↗</a>`);
+  return `<div class="card pad"><div class="row" style="justify-content:space-between;align-items:flex-start"><b>${esc(b.title)}</b><span class="badge b-${b.status}">${statusText(b.status)}</span></div>
+    ${(b.rows || []).map(([k, v]) => `<div class="kv"><span>${esc(k)}</span><span>${withUSD(v)}</span></div>`).join('')}
+    ${b.notes && b.notes.length ? `<ul class="tips">${b.notes.map(n => `<li>${withUSD(n)}</li>`).join('')}</ul>` : ''}${btns.length ? `<div class="btns">${btns.join('')}</div>` : ''}</div>`;
+}
+function viewBookings() {
+  const groups = { flight: '✈️ Flights', car: '🚗 Car', lodging: '🏠 Lodging', activity: '🎟️ Activities' };
+  const todo = S.trip.bookings.filter(b => b.status !== 'booked');
+  main.innerHTML = (todo.length ? `<div class="note flex">${todo.length} still to book or confirm: ${todo.map(b => esc(b.title.split('·')[0].trim())).join(', ')}</div>` : '')
+    + Object.entries(groups).map(([k, n]) => { const bs = S.trip.bookings.filter(b => b.type === k).sort((a, b) => (a.when || '').localeCompare(b.when || '')); return bs.length ? `<div class="sec"><span>${n}</span></div>` + bs.map(b => bookingCard(b)).join('') : ''; }).join('');
+}
+
+/* ---- map ---- */
+function viewMap() {
+  const days = S.trip.days;
+  main.innerHTML = `<div class="chips"><button class="chip ${S.dayFilter === 'all' ? 'on' : ''}" data-df="all">All days</button>${days.map((d, i) => `<button class="chip ${S.dayFilter === d.date ? 'on' : ''}" data-df="${d.date}" style="${S.dayFilter === d.date ? '' : `color:${DAY_COLORS[i % 8]}`}">${esc(fmtDay(d.date, { weekday: 'short', day: 'numeric' }))}</button>`).join('')}</div>
+    <div id="map"></div><p class="small muted">Pins are numbered by day. Tap one for directions. Map tiles you've viewed stay available offline.</p>`;
+  if (typeof L === 'undefined') { $('#map').innerHTML = '<div class="pad muted">The map needs a connection the first time.</div>'; return; }
+  const m = L.map('map', { zoomControl: false }); S.map = m;
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap' }).addTo(m);
+  L.control.zoom({ position: 'bottomright' }).addTo(m);
+  const seen = new Map();
+  days.forEach((d, i) => {
+    if (S.dayFilter !== 'all' && S.dayFilter !== d.date) return;
+    d.items.forEach((it, j) => { if (it.place && place(it.place) && !seen.has(it.place)) seen.set(it.place, { di: i, d, it, j }); });
+  });
+  const base = place(S.trip.base);
+  if (base && !seen.has(S.trip.base) && S.dayFilter === 'all') seen.set(S.trip.base, { di: -1 });
+  const pts = [];
+  for (const [k, v] of seen) {
+    const p = place(k), col = v.di < 0 ? '#ff5d5d' : DAY_COLORS[v.di % 8];
+    const icon = L.divIcon({ className: '', html: `<div class="pin" style="background:${col}"><span>${k === S.trip.base ? '★' : v.di + 1}</span></div>`, iconSize: [26, 26], iconAnchor: [13, 26], popupAnchor: [0, -24] });
+    const pop = `<b>${esc(p.name)}</b>${v.d ? `<br><span style="color:#666">${esc(fmtDay(v.d.date))} · ${esc(v.it.title)}</span>` : ''}<br><a class="btn" href="${dirURL(p)}" target="_blank" rel="noopener">Directions</a>${v.d ? `<a class="btn" href="#" data-item="${v.d.date}|${v.j}">Details</a>` : ''}`;
+    L.marker([p.lat, p.lon], { icon }).addTo(m).bindPopup(pop); pts.push([p.lat, p.lon]);
+  }
+  // Frame the area around home base; far-off pins (e.g. the Santiago airport) stay on the map but don't zoom it out
+  const near = base ? pts.filter(([a, o]) => Math.hypot(a - base.lat, (o - base.lon) * Math.cos(base.lat * Math.PI / 180)) < 2.2) : pts;
+  const fit = S.dayFilter === 'all' && near.length > 1 ? near : pts;
+  if (fit.length > 1) m.fitBounds(fit, { padding: [30, 30] }); else if (fit.length) m.setView(fit[0], 12); else m.setView([base.lat, base.lon], 10);
+  if (navigator.geolocation) navigator.geolocation.getCurrentPosition(pos => L.circleMarker([pos.coords.latitude, pos.coords.longitude], { radius: 7, color: '#fff', weight: 2, fillColor: '#5aa9ff', fillOpacity: 1 }).addTo(m).bindPopup('You are here'), () => {}, { timeout: 8000 });
+}
+
+/* ---- more ---- */
+function checklistCard() {
+  const done = JSON.parse(localStorage.getItem('tr.chk.' + S.trip.id) || '{}');
+  return `<div class="card">${(S.trip.checklist || []).map(c => `<label class="chk ${done[c.id] ? 'done' : ''}"><input type="checkbox" data-chk="${c.id}" ${done[c.id] ? 'checked' : ''}><span>${esc(c.text)}<br><small class="muted">${esc(c.due || '')}</small></span></label>`).join('')}</div>`;
+}
+function viewMore() {
+  const t = S.trip, i = t.info || {}, cur = t.currency;
+  const packDone = JSON.parse(localStorage.getItem('tr.pack.' + t.id) || '{}');
+  main.innerHTML = `
+    <div class="sec"><span>To-do</span></div>${checklistCard()}
+    ${cur && cur.code !== 'USD' ? `<div class="sec"><span>Money</span><span>1 USD = ${Math.round(rate()).toLocaleString()} ${esc(cur.code)}${S.fx ? '' : ' (saved rate)'}</span></div>
+    <div class="card pad"><div class="row"><input class="num" id="fxIn" inputmode="decimal" placeholder="Pesos"><span class="muted">=</span><input class="num" id="fxOut" inputmode="decimal" placeholder="US$"></div>
+      <div class="small muted" style="margin-top:8px">${esc(cur.note || '')}</div>
+      <div class="btns">${[1000, 5000, 10000, 20000, 50000].map(v => `<span class="btn" data-fx="${v}">${v.toLocaleString()} = ${usd(v)}</span>`).join('')}</div></div>` : ''}
+    <div class="sec"><span>Emergency</span></div><div class="card pad">${(i.emergency || []).map(([n, v]) => `<div class="kv"><span>${esc(n)}</span><span><a class="btn" href="tel:${esc(v.replace(/\s/g, ''))}">📞 ${esc(v)}</a></span></div>`).join('')}
+      <div class="btns">${(i.searches || []).map(([n, q]) => `<a class="btn" href="https://www.google.com/maps/search/${encodeURIComponent(q)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')}</div></div>
+    <div class="sec"><span>Travelers</span></div><div class="card pad">${esc((t.travelers || []).join(' · '))}</div>
+    <div class="sec"><span>Good to know</span></div><div class="card pad"><ul class="tips" style="margin:0">${(i.tips || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>
+    <div class="sec"><span>Spanish</span></div><div class="card pad">${(i.phrases || []).map(([e, s]) => `<div class="kv"><span>${esc(e)}</span><span><b>${esc(s)}</b></span></div>`).join('')}</div>
+    <div class="sec"><span>Packing</span></div><div class="card">${(t.packing || []).map((p, k) => `<label class="chk ${packDone[k] ? 'done' : ''}"><input type="checkbox" data-pack="${k}" ${packDone[k] ? 'checked' : ''}><span>${esc(p)}</span></label>`).join('')}</div>
+    <div class="sec"><span>App</span></div><div class="card pad">
+      ${S.trips.length > 1 ? `<div class="kv"><span>Trip</span><span><select id="tripSel" class="btn">${S.trips.map(x => `<option value="${x.id}" ${x.id === t.id ? 'selected' : ''}>${esc(x.title)} (${esc(x.start)})</option>`).join('')}</select></span></div>` : ''}
+      <div class="btns"><button class="btn" id="refresh">↻ Refresh trip + weather</button><button class="btn" id="lockBtn">🔒 Lock this phone</button></div>
+      <div class="small muted" style="margin-top:8px">Times are local (${esc(t.tz)}). Works offline once loaded; weather and rates are saved from the last connection.</div></div>`;
+  const fi = $('#fxIn'), fo = $('#fxOut');
+  if (fi) { fi.oninput = () => { const v = parseFloat(fi.value.replace(/[^\d.]/g, '')); fo.value = v ? (v / rate()).toFixed(2) : ''; };
+            fo.oninput = () => { const v = parseFloat(fo.value.replace(/[^\d.]/g, '')); fi.value = v ? Math.round(v * rate()).toLocaleString() : ''; }; }
+}
+
+/* ================= sheet + events ================= */
+function openSheet(html) { $('#sheet').innerHTML = '<div class="grab"></div>' + html; $('#sheet').scrollTop = 0; $('#sheet').classList.add('open'); $('#scrim').classList.add('open'); }
+function closeSheet() { $('#sheet').classList.remove('open'); $('#scrim').classList.remove('open'); }
+$('#scrim').onclick = closeSheet;
+document.addEventListener('click', async e => {
+  if (e.target.closest('[data-close]')) return closeSheet();
+  const it = e.target.closest('[data-item]');
+  if (it) { e.preventDefault(); const [date, i] = it.dataset.item.split('|'); const d = S.trip.days.find(x => x.date === date); return openSheet(itemSheet(d, d.items[+i])); }
+  const dy = e.target.closest('[data-day]');
+  if (dy) { const d = S.trip.days.find(x => x.date === dy.dataset.day); main.innerHTML = `<button class="btn" data-tab-go="days" style="margin-bottom:8px">‹ All days</button>` + await dayDetail(d, d.date === localYMD()); window.scrollTo(0, 0); return; }
+  const tg = e.target.closest('[data-tab-go]'); if (tg) return setTab(tg.dataset.tabGo);
+  const df = e.target.closest('[data-df]'); if (df) { S.dayFilter = df.dataset.df; return viewMap(); }
+  const fx = e.target.closest('[data-fx]'); if (fx) { $('#fxIn').value = (+fx.dataset.fx).toLocaleString(); $('#fxIn').oninput(); return; }
+  if (e.target.id === 'refresh') { S.wx = {}; Object.keys(localStorage).filter(k => k.startsWith('tr.wx.') || k === 'tr.fx').forEach(k => localStorage.removeItem(k)); await boot(); return; }
+  if (e.target.id === 'lockBtn') { localStorage.removeItem('tr.pass'); location.reload(); }
+});
+document.addEventListener('change', e => {
+  const c = e.target.closest('[data-chk]');
+  if (c) { const k = 'tr.chk.' + S.trip.id, d = JSON.parse(localStorage.getItem(k) || '{}'); d[c.dataset.chk] = c.checked; localStorage.setItem(k, JSON.stringify(d)); c.closest('.chk').classList.toggle('done', c.checked); }
+  const p = e.target.closest('[data-pack]');
+  if (p) { const k = 'tr.pack.' + S.trip.id, d = JSON.parse(localStorage.getItem(k) || '{}'); d[p.dataset.pack] = p.checked; localStorage.setItem(k, JSON.stringify(d)); p.closest('.chk').classList.toggle('done', p.checked); }
+  if (e.target.id === 'tripSel') { localStorage.setItem('tr.trip', e.target.value); start(); }
+});
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTab(b.dataset.tab); });
+async function setTab(t) {
+  S.tab = t; localStorage.setItem('tr.tab', t);
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  if (S.map) { S.map.remove(); S.map = null; }
+  window.scrollTo(0, 0);
+  try {
+    if (t === 'today') await viewToday(); else if (t === 'days') await viewDays(); else if (t === 'map') viewMap();
+    else if (t === 'book') viewBookings(); else viewMore();
+  } catch (err) { main.innerHTML = `<div class="card pad err">Something went wrong: ${esc(err.message)}</div>`; }
+}
+function pickTrip() {
+  const want = localStorage.getItem('tr.trip'), today = new Date().toISOString().slice(0, 10);
+  return S.trips.find(t => t.id === want) || S.trips.find(t => t.end >= today) || S.trips[S.trips.length - 1];
+}
+function start() { S.trip = pickTrip(); S.wx = {}; header(); $('#tabs').style.display = ''; loadFX().then(() => { if (S.tab === 'more') viewMore(); }); setTab(S.tab); }
+async function boot() {
+  const pass = localStorage.getItem('tr.pass');
+  if (!pass) return lockScreen();
+  main.innerHTML = '<div class="pad muted">Loading...</div>';
+  try { S.trips = await loadTrips(pass); start(); }
+  catch (e) { lockScreen(navigator.onLine ? 'Enter the passcode again.' : 'Offline and nothing saved yet.'); }
+}
+boot();
+setInterval(() => { if (S.trip && S.tab === 'today' && !$('#sheet').classList.contains('open') && document.visibilityState === 'visible') viewToday(); }, 5 * 60e3);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('service-worker.js');
+</script>
+</body>
+</html>
