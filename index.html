@@ -328,7 +328,7 @@ function viewMap() {
 
 /* ---- more ---- */
 function checklistCard() {
-  const done = JSON.parse(localStorage.getItem('tr.chk.' + S.trip.id) || '{}');
+  const done = Object.assign(Object.fromEntries((S.trip.checklist || []).filter(c => c.done).map(c => [c.id, true])), JSON.parse(localStorage.getItem('tr.chk.' + S.trip.id) || '{}'));
   return `<div class="card">${(S.trip.checklist || []).map(c => `<label class="chk ${done[c.id] ? 'done' : ''}"><input type="checkbox" data-chk="${c.id}" ${done[c.id] ? 'checked' : ''}><span>${esc(c.text)}<br><small class="muted">${esc(c.due || '')}</small></span></label>`).join('')}</div>`;
 }
 function viewMore() {
